@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1a73e8" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>BeatVoice Co-Pilot</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --blue: #1a73e8;
+      --blue-dark: #1557b0;
+      --green: #137333;
+      --red: #d93025;
+      --surface: #ffffff;
+      --text: #202124;
+      --border: #dadce0;
+      --shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body, #map {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #e8eaed;
+      color: var(--text);
+    }
+
+    .live-gps-marker {
+      position: relative;
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .live-gps-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #1a73e8;
+      border: 3px solid #ffffff;
+      box-shadow: 0 0 10px rgba(26, 115, 232, 0.85);
+    }
+
+    .live-gps-pulse {
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: rgba(26, 115, 232, 0.22);
+      animation: pulse 2s infinite;
+      pointer-events: none;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.65); opacity: 0.9; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
+
+    .top-bar {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 900;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .callout-pill {
+      pointer-events: auto;
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 10px 14px;
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 46px;
+    }
+
+    .callout-text {
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #e8f0fe;
+      color: var(--blue-dark);
+      flex-shrink: 0;
+    }
+
+    .status-badge.active {
+      background: #e6f4ea;
+      color: var(--green);
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: var(--shadow);
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    .bottom-dock {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: 14px;
+      z-index: 900;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 12px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .range-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .range-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--blue);
+    }
+
+    .toggles-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .chip-btn {
+      border: 1px solid var(--border);
+      background: #f8f9fa;
+      color: var(--text);
+      border-radius: 12px;
+      padding: 8px 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .chip-btn.on {
+      background: #e8f0fe;
+      border-color: var(--blue);
+      color: var(--blue-dark);
+    }
+
+    .actions-row {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 8px;
+    }
+
+    .primary-btn {
+      border: none;
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 14px;
+      font-weight: 800;
+      color: #ffffff;
+      background: var(--green);
+      cursor: pointer;
+    }
+
+    .primary-btn.running {
+      background: var(--red);
+    }
+
+    .secondary-btn {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 10px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      background: #ffffff;
+      cursor: pointer;
+    }
+
+    #floatingMini {
+      position: fixed;
+      top: 76px;
+      right: 12px;
+      z-index: 1200;
+      width: 190px;
+      background: rgba(32, 33, 36, 0.94);
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 10px 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      touch-action: none;
+      cursor: grab;
+      user-select: none;
+    }
+
+    #floatingMini:active {
+      cursor: grabbing;
+    }
+
+    .mini-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 700;
+      color: #9aa0a6;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .mini-line {
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.35;
+      color: #ffffff;
+    }
+
+    .mini-sub {
+      font-size: 11px;
+      color: #8ab4f8;
+      margin-top: 3px;
+    }
+
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1500;
+      background: rgba(0, 0, 0, 0.45);
+      display: none;
+      align-items: flex-end;
+    }
+
+    .sheet-backdrop.open {
+      display: flex;
+    }
+
+    .sheet {
+      width: 100%;
+      max-height: 78vh;
+      overflow-y: auto;
+      background: #ffffff;
+      border-radius: 22px 22px 0 0;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .sheet-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .info-box {
+      background: #f8f9fa;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--text);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div class="top-bar">
+    <div class="callout-pill">
+      <span id="topCallout" class="callout-text">UC --, Beat --, Staff --</span>
+      <span id="statusBadge" class="status-badge">READY</span>
+    </div>
+    <button id="centerBtn" class="icon-btn" title="My Location">⌖</button>
+    <button id="menuBtn" class="icon-btn" title="Beats & Help">☰</button>
+  </div>
+
+  <div id="floatingMini" title="Drag up/down/sides">
+    <div class="mini-header">
+      <span>Co-Pilot Mini</span>
+      <span id="miniState">LIVE</span>
+    </div>
+    <div id="miniCallout" class="mini-line">UC --, Beat --, Staff --</div>
+    <div id="miniQueue" class="mini-sub">Queue: 0</div>
+  </div>
+
+  <div class="bottom-dock">
+    <div class="range-row">
+      <span>Range: <strong id="rangeValue">50</strong>m</span>
+      <input id="rangeSlider" type="range" min="0" max="500" step="10" value="50" />
+    </div>
+
+    <div class="toggles-row">
+      <button id="vibrateToggle" class="chip-btn on">Vibrate: ON</button>
+      <button id="ringToggle" class="chip-btn on">Ring: ON</button>
+      <button id="miniToggle" class="chip-btn on">Mini: ON</button>
+    </div>
+
+    <div class="actions-row">
+      <button id="startBtn" class="primary-btn">START CO-PILOT</button>
+      <button id="testBtn" class="secondary-btn">Test Alert</button>
+    </div>
+  </div>
+
+  <div id="sheetBackdrop" class="sheet-backdrop">
+    <div class="sheet">
+      <div class="sheet-title">
+        <span>BeatVoice Co-Pilot</span>
+        <button id="closeSheetBtn" class="chip-btn">Close</button>
+      </div>
+
+      <div class="info-box">
+        <strong>Beats Loaded:</strong> <span id="beatCount">0</span><br />
+        <strong>Callout Order:</strong> 1st UC &rarr; 2nd Beat &rarr; 3rd Staff<br />
+        <strong>Map Source:</strong> Published Google My Map (<code>1ape_qiRlxUt58iwjkXsuK3YST22d9dY</code>)
+      </div>
+
+      <div class="btn-row">
+        <button id="syncMapBtn" class="secondary-btn">Sync Published Map</button>
+        <a
+          class="secondary-btn"
+          style="text-decoration:none; display:inline-flex; align-items:center;"
+          href="https://www.google.com/maps/d/kml?mid=1ape_qiRlxUt58iwjkXsuK3YST22d9dY&forcekml=1"
+          target="_blank"
+          rel="noopener"
+        >Download KML</a>
+        <button id="importKmlBtn" class="secondary-btn">Import KML File</button>
+        <input id="kmlFileInput" type="file" accept=".kml,.kmz,.geojson,.json" hidden />
+      </div>
+
+      <div class="info-box">
+        <strong>Background, Screen Off, Call &amp; WhatsApp:</strong><br />
+        Keeps GPS watching, plays a silent keep-alive loop when active, queues voice alerts if speech is interrupted by a call or screen lock, and retries automatically once available. For strongest Android background survival without a PC, wrap this hosted page via <strong>PWABuilder.com</strong> into an APK/AAB and allow <em>Location (All the time)</em> + <em>Unrestricted Battery</em>.
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const MAP_MID = "1ape_qiRlxUt58iwjkXsuK3YST22d9dY";
+    const DIRECT_KML_URL = `https://www.google.com/maps/d/kml?mid=${MAP_MID}&forcekml=1`;
+    const STORAGE_KEY = "beatvoice_copilot_beats_v1";
+
+    const DEFAULT_BEATS = [
+      {
+        id: "default-1",
+        uc: "UC 41",
+        beat: "Beat 3",
+        staff: "Suleman",
+        coords: [
+          [28.4258, 70.3012],
+          [28.4258, 70.3125],
+          [28.4175, 70.3125],
+          [28.4175, 70.3012]
+        ]
+      },
+      {
+        id: "default-2",
+        uc: "UC 41",
+        beat: "Beat 4",
+        staff: "Bilal",
+        coords: [
+          [28.4175, 70.3012],
+          [28.4175, 70.3125],
+          [28.4092, 70.3125],
+          [28.4092, 70.3012]
+        ]
+      }
+    ];
+
+    const state = {
+      running: false,
+      rangeMeters: 50,
+      vibrate: true,
+      ring: true,
+      showMini: true,
+      beats: [],
+      activeBeatKey: null,
+      lastCallout: "UC --, Beat --, Staff --",
+      queue: [],
+      watchId: null,
+      wakeLock: null,
+      audioCtx: null,
+      keepAliveOsc: null,
+      currentPos: null
+    };
+
+    const map = L.map("map", { zoomControl: false }).setView([28.42, 70.305], 14);
+    L.tileLayer("https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", {
+      maxZoom: 20,
+      subdomains: ["mt0", "mt1", "mt2", "mt3"],
+      attribution: "Google Maps"
+    }).addTo(map);
+
+    const beatsLayerGroup = L.layerGroup().addTo(map);
+    let userMarker = null;
+    let rangeCircle = null;
+
+    const topCalloutEl = document.getElementById("topCallout");
+    const miniCalloutEl = document.getElementById("miniCallout");
+    const miniQueueEl = document.getElementById("miniQueue");
+    const miniStateEl = document.getElementById("miniState");
+    const statusBadgeEl = document.getElementById("statusBadge");
+    const beatCountEl = document.getElementById("beatCount");
+    const rangeSliderEl = document.getElementById("rangeSlider");
+    const rangeValueEl = document.getElementById("rangeValue");
+    const startBtnEl = document.getElementById("startBtn");
+    const testBtnEl = document.getElementById("testBtn");
+    const vibrateToggleEl = document.getElementById("vibrateToggle");
+    const ringToggleEl = document.getElementById("ringToggle");
+    const miniToggleEl = document.getElementById("miniToggle");
+    const floatingMiniEl = document.getElementById("floatingMini");
+    const sheetBackdropEl = document.getElementById("sheetBackdrop");
+
+    function ensureAudioContext() {
+      if (!state.audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) state.audioCtx = new Ctx();
+      }
+      if (state.audioCtx && state.audioCtx.state === "suspended") {
+        state.audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function startKeepAliveAudio() {
+      ensureAudioContext();
+      if (!state.audioCtx || state.keepAliveOsc) return;
+      try {
+        const osc = state.audioCtx.createOscillator();
+        const gain = state.audioCtx.createGain();
+        gain.gain.value = 0.00001;
+        osc.connect(gain);
+        gain.connect(state.audioCtx.destination);
+        osc.start();
+        state.keepAliveOsc = osc;
+      } catch (_) {}
+    }
+
+    function stopKeepAliveAudio() {
+      if (state.keepAliveOsc) {
+        try {
+          state.keepAliveOsc.stop();
+          state.keepAliveOsc.disconnect();
+        } catch (_) {}
+        state.keepAliveOsc = null;
+      }
+    }
+
+    async function requestWakeLock() {
+      try {
+        if ("wakeLock" in navigator && document.visibilityState === "visible") {
+          state.wakeLock = await navigator.wakeLock.request("screen");
+        }
+      } catch (_) {}
+    }
+
+    function triggerVibration() {
+      if (!state.vibrate || !("vibrate" in navigator)) return;
+      try {
+        navigator.vibrate([400, 140, 400, 140, 600]);
+      } catch (_) {}
+    }
+
+    function playRingChime() {
+      if (!state.ring) return Promise.resolve();
+      ensureAudioContext();
+      if (!state.audioCtx) return Promise.resolve();
+
+      return new Promise((resolve) => {
+        const now = state.audioCtx.currentTime;
+        const notes = [880, 1174.66, 880, 1174.66];
+        notes.forEach((freq, idx) => {
+          const osc = state.audioCtx.createOscillator();
+          const gain = state.audioCtx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.28, now + idx * 0.14 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.12);
+          osc.connect(gain);
+          gain.connect(state.audioCtx.destination);
+          osc.start(now + idx * 0.14);
+          osc.stop(now + idx * 0.14 + 0.13);
+        });
+        setTimeout(resolve, 620);
+      });
+    }
+
+    function formatStrictCallout(beatObj) {
+      const uc = (beatObj.uc || "UC").trim();
+      const beat = (beatObj.beat || "Beat").trim();
+      const staff = (beatObj.staff || "Staff").trim();
+      return `${uc}, ${beat}, ${staff}`;
+    }
+
+    function updateHud() {
+      topCalloutEl.textContent = state.lastCallout;
+      miniCalloutEl.textContent = state.lastCallout;
+      miniQueueEl.textContent = `Queue: ${state.queue.length}`;
+      miniStateEl.textContent = document.hidden ? "BG / AWAY" : state.running ? "LIVE" : "IDLE";
+      statusBadgeEl.textContent = state.running ? (document.hidden ? "BG ACTIVE" : "LIVE") : "READY";
+      statusBadgeEl.classList.toggle("active", state.running);
+      beatCountEl.textContent = String(state.beats.length);
+      floatingMiniEl.style.display = state.showMini ? "block" : "none";
+    }
+
+    async function enqueueAndSpeak(beatObj) {
+      const text = formatStrictCallout(beatObj);
+      state.lastCallout = text;
+      state.queue.push(text);
+      updateHud();
+      triggerVibration();
+      await playRingChime();
+      flushQueue();
+    }
+
+    function flushQueue() {
+      if (!state.queue.length || !("speechSynthesis" in window)) {
+        updateHud();
+        return;
+      }
+      if (window.speechSynthesis.speaking) {
+        updateHud();
+        return;
+      }
+
+      const nextText = state.queue[0];
+      try {
+        const utter = new SpeechSynthesisUtterance(nextText);
+        utter.lang = "en-US";
+        utter.rate = 1.0;
+        utter.onend = () => {
+          state.queue.shift();
+          updateHud();
+          if (state.queue.length) flushQueue();
+        };
+        utter.onerror = () => {
+          updateHud();
+        };
+        window.speechSynthesis.speak(utter);
+      } catch (_) {
+        updateHud();
+      }
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function pointInPolygon(lat, lng, coords) {
+      let inside = false;
+      for (let i = 0, j = coords.length - 1; i < coords.length; j = i++) {
+        const xi = coords[i][0], yi = coords[i][1];
+        const xj = coords[j][0], yj = coords[j][1];
+        const intersect =
+          yi > lng !== yj > lng &&
+          lat < ((xj - xi) * (lng - yi)) / (yj - yi + 1e-12) + xi;
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function distanceToPolygonMeters(lat, lng, coords) {
+      if (!coords.length) return Infinity;
+      let minDist = Infinity;
+      for (let i = 0; i < coords.length; i++) {
+        const p1 = coords[i];
+        const p2 = coords[(i + 1) % coords.length];
+        minDist = Math.min(minDist, haversineMeters(lat, lng, p1[0], p1[1]));
+        const midLat = (p1[0] + p2[0]) / 2;
+        const midLng = (p1[1] + p2[1]) / 2;
+        minDist = Math.min(minDist, haversineMeters(lat, lng, midLat, midLng));
+      }
+      return minDist;
+    }
+
+    function evaluateLocation(lat, lng) {
+      state.currentPos = { lat, lng };
+      if (!userMarker) {
+        const icon = L.divIcon({
+          className: "",
+          html: '<div class="live-gps-marker"><div class="live-gps-pulse"></div><div class="live-gps-dot"></div></div>',
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        });
+        userMarker = L.marker([lat, lng], { icon }).addTo(map);
+      } else {
+        userMarker.setLatLng([lat, lng]);
+      }
+
+      if (state.rangeMeters > 0) {
+        if (!rangeCircle) {
+          rangeCircle = L.circle([lat, lng], {
+            radius: state.rangeMeters,
+            color: "#1a73e8",
+            weight: 1.5,
+            fillColor: "#1a73e8",
+            fillOpacity: 0.08
+          }).addTo(map);
+        } else {
+          rangeCircle.setLatLng([lat, lng]).setRadius(state.rangeMeters);
+        }
+      } else if (rangeCircle) {
+        map.removeLayer(rangeCircle);
+        rangeCircle = null;
+      }
+
+      if (state.running && !document.hidden) {
+        map.panTo([lat, lng], { animate: true, duration: 0.5 });
+      }
+
+      if (!state.running) return;
+
+      let matchedBeat = null;
+      for (const b of state.beats) {
+        const inside = pointInPolygon(lat, lng, b.coords);
+        const near = state.rangeMeters > 0 && distanceToPolygonMeters(lat, lng, b.coords) <= state.rangeMeters;
+        if (inside || near) {
+          matchedBeat = b;
+          break;
+        }
+      }
+
+      if (matchedBeat) {
+        const key = matchedBeat.id || formatStrictCallout(matchedBeat);
+        if (key !== state.activeBeatKey) {
+          state.activeBeatKey = key;
+          enqueueAndSpeak(matchedBeat);
+        }
+      }
+    }
+
+    function renderBeatsOnMap() {
+      beatsLayerGroup.clearLayers();
+      state.beats.forEach((b) => {
+        if (!b.coords || b.coords.length < 3) return;
+        const poly = L.polygon(b.coords, {
+          color: "#1a73e8",
+          weight: 2,
+          fillColor: "#1a73e8",
+          fillOpacity: 0.14
+        });
+        poly.bindPopup(`<strong>${formatStrictCallout(b)}</strong>`);
+        poly.addTo(beatsLayerGroup);
+      });
+      updateHud();
+    }
+
+    function parseField(text, keys) {
+      for (const key of keys) {
+        const regex = new RegExp(`${key}\\s*[:\\-]?\\s*([^\\n<]+)`, "i");
+        const m = text.match(regex);
+        if (m && m[1]) return m[1].trim();
+      }
+      return "";
+    }
+
+    function parseKmlString(kmlText) {
+      const parser = new DOMParser();
+      const xml = parser.parseFromString(kmlText, "text/xml");
+      const placemarks = Array.from(xml.getElementsByTagName("Placemark"));
+      const parsed = [];
+
+      placemarks.forEach((pm, idx) => {
+        const name = (pm.getElementsByTagName("name")[0]?.textContent || "").trim();
+        const desc = (pm.getElementsByTagName("description")[0]?.textContent || "").replace(/<[^>]+>/g, "\n");
+        const extData = Array.from(pm.getElementsByTagName("Data"))
+          .map((d) => `${d.getAttribute("name") || ""}: ${d.getElementsByTagName("value")[0]?.textContent || ""}`)
+          .join("\n");
+        const combined = `${name}\n${desc}\n${extData}`;
+
+        const coordNodes = Array.from(pm.getElementsByTagName("coordinates"));
+        for (const cNode of coordNodes) {
+          const raw = (cNode.textContent || "").trim().split(/\s+/);
+          const coords = raw
+            .map((pt) => {
+              const parts = pt.split(",").map(Number);
+              if (parts.length >= 2 && !Number.isNaN(parts[0]) && !Number.isNaN(parts[1])) {
+                return [parts[1], parts[0]];
+              }
+              return null;
+            })
+            .filter(Boolean);
+
+          if (coords.length >= 3) {
+            const uc = parseField(combined, ["UC", "U\\.C", "Union Council"]) || "UC";
+            const beat = parseField(combined, ["Beat", "B"]) || name || `Beat ${idx + 1}`;
+            const staff = parseField(combined, ["Staff", "Worker", "Incharge", "Name"]) || "Staff";
+            parsed.push({
+              id: `kml-${idx}-${coords.length}`,
+              uc,
+              beat,
+              staff,
+              coords
+            });
+            break;
+          }
+        }
+      });
+
+      return parsed;
+    }
+
+    async function syncPublishedMap() {
+      const proxies = [
+        DIRECT_KML_URL,
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(DIRECT_KML_URL)}`,
+        `https://corsproxy.io/?${encodeURIComponent(DIRECT_KML_URL)}`
+      ];
+
+      for (const url of proxies) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const text = await res.text();
+          const beats = parseKmlString(text);
+          if (beats.length > 0) {
+            state.beats = beats;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(beats));
+            renderBeatsOnMap();
+            return true;
+          }
+        } catch (_) {}
+      }
+      return false;
+    }
+
+    function startCoPilot() {
+      if (!("geolocation" in navigator)) {
+        alert("GPS not available on this device.");
+        return;
+      }
+      ensureAudioContext();
+      startKeepAliveAudio();
+      requestWakeLock();
+      state.running = true;
+      state.activeBeatKey = null;
+      startBtnEl.textContent = "STOP CO-PILOT";
+      startBtnEl.classList.add("running");
+      updateHud();
+
+      if (state.watchId !== null) {
+        navigator.geolocation.clearWatch(state.watchId);
+      }
+
+      state.watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          evaluateLocation(pos.coords.latitude, pos.coords.longitude);
+        },
+        () => {},
+        {
+          enableHighAccuracy: true,
+          maximumAge: 1000,
+          timeout: 15000
+        }
+      );
+    }
+
+    function stopCoPilot() {
+      state.running = false;
+      state.activeBeatKey = null;
+      startBtnEl.textContent = "START CO-PILOT";
+      startBtnEl.classList.remove("running");
+      if (state.watchId !== null) {
+        navigator.geolocation.clearWatch(state.watchId);
+        state.watchId = null;
+      }
+      stopKeepAliveAudio();
+      if (state.wakeLock) {
+        state.wakeLock.release().catch(() => {});
+        state.wakeLock = null;
+      }
+      updateHud();
+    }
+
+    let dragOffsetX = 0;
+    let dragOffsetY = 0;
+    let dragging = false;
+
+    floatingMiniEl.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      const rect = floatingMiniEl.getBoundingClientRect();
+      dragOffsetX = e.clientX - rect.left;
+      dragOffsetY = e.clientY - rect.top;
+      floatingMiniEl.setPointerCapture(e.pointerId);
+    });
+
+    floatingMiniEl.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const maxX = window.innerWidth - floatingMiniEl.offsetWidth - 8;
+      const maxY = window.innerHeight - floatingMiniEl.offsetHeight - 8;
+      const nextX = Math.min(Math.max(8, e.clientX - dragOffsetX), maxX);
+      const nextY = Math.min(Math.max(8, e.clientY - dragOffsetY), maxY);
+      floatingMiniEl.style.left = `${nextX}px`;
+      floatingMiniEl.style.top = `${nextY}px`;
+      floatingMiniEl.style.right = "auto";
+    });
+
+    floatingMiniEl.addEventListener("pointerup", (e) => {
+      dragging = false;
+      try { floatingMiniEl.releasePointerCapture(e.pointerId); } catch (_) {}
+    });
+
+    rangeSliderEl.addEventListener("input", () => {
+      state.rangeMeters = Number(rangeSliderEl.value);
+      rangeValueEl.textContent = String(state.rangeMeters);
+      if (state.currentPos) {
+        evaluateLocation(state.currentPos.lat, state.currentPos.lng);
+      }
+    });
+
+    vibrateToggleEl.addEventListener("click", () => {
+      state.vibrate = !state.vibrate;
+      vibrateToggleEl.textContent = `Vibrate: ${state.vibrate ? "ON" : "OFF"}`;
+      vibrateToggleEl.classList.toggle("on", state.vibrate);
+    });
+
+    ringToggleEl.addEventListener("click", () => {
+      state.ring = !state.ring;
+      ringToggleEl.textContent = `Ring: ${state.ring ? "ON" : "OFF"}`;
+      ringToggleEl.classList.toggle("on", state.ring);
+    });
+
+    miniToggleEl.addEventListener("click", () => {
+      state.showMini = !state.showMini;
+      miniToggleEl.textContent = `Mini: ${state.showMini ? "ON" : "OFF"}`;
+      miniToggleEl.classList.toggle("on", state.showMini);
+      updateHud();
+    });
+
+    startBtnEl.addEventListener("click", () => {
+      if (state.running) stopCoPilot();
+      else startCoPilot();
+    });
+
+    testBtnEl.addEventListener("click", () => {
+      const sample = state.beats[0] || DEFAULT_BEATS[0];
+      enqueueAndSpeak(sample);
+    });
+
+    document.getElementById("centerBtn").addEventListener("click", () => {
+      if (state.currentPos) {
+        map.setView([state.currentPos.lat, state.currentPos.lng], 16);
+      } else if ("geolocation" in navigator) {
+        navigator.geolocation.getCurrentPosition((pos) => {
+          evaluateLocation(pos.coords.latitude, pos.coords.longitude);
+          map.setView([pos.coords.latitude, pos.coords.longitude], 16);
+        });
+      }
+    });
+
+    document.getElementById("menuBtn").addEventListener("click", () => {
+      updateHud();
+      sheetBackdropEl.classList.add("open");
+    });
+
+    document.getElementById("closeSheetBtn").addEventListener("click", () => {
+      sheetBackdropEl.classList.remove("open");
+    });
+
+    document.getElementById("syncMapBtn").addEventListener("click", async () => {
+      const ok = await syncPublishedMap();
+      alert(ok ? "Published beats synced." : "Could not auto-fetch directly. Use Download KML or Import KML File.");
+    });
+
+    const kmlFileInput = document.getElementById("kmlFileInput");
+    document.getElementById("importKmlBtn").addEventListener("click", () => kmlFileInput.click());
+    kmlFileInput.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const beats = parseKmlString(String(reader.result || ""));
+        if (beats.length) {
+          state.beats = beats;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(beats));
+          renderBeatsOnMap();
+          sheetBackdropEl.classList.remove("open");
+          alert(`Loaded ${beats.length} beats.`);
+        } else {
+          alert("No polygon beats found in file.");
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      updateHud();
+      if (!document.hidden) {
+        requestWakeLock();
+        flushQueue();
+      }
+    });
+
+    setInterval(() => {
+      if (state.queue.length > 0) flushQueue();
+    }, 1500);
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      state.beats = Array.isArray(saved) && saved.length ? saved : DEFAULT_BEATS;
+    } catch (_) {
+      state.beats = DEFAULT_BEATS;
+    }
+    renderBeatsOnMap();
+    syncPublishedMap();
+  </script>
+</body>
+</html>
